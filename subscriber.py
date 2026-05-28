@@ -51,6 +51,13 @@ OUTPUT_DIR = "received_frames"
 CHUNK_TIMEOUT_SEC = 60   # seconds until an incomplete frame is discarded
 CLEANUP_INTERVAL  = 10   # how often the cleanup thread wakes (seconds)
 
+# ── Pipeline publisher ────────────────────────────────────────────────────────
+PIPELINE_TOPIC = "pipeline/input"
+
+_publisher = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+_publisher.connect(MQTT_HOST, MQTT_PORT, keepalive=60)
+_publisher.loop_start()
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # FrameBuffer — holds all received LoRa packets for one frame
@@ -249,6 +256,16 @@ def on_frame_ready(
         if gps else "  GPS none"
     )
     print(f"[SAVE] {path}  ({len(jpeg_bytes):,} B  t={timestamp:.2f}s{gps_str})")
+
+    notification = json.dumps({
+        "frame_id":   str(frame_id),
+        "file_path":  str(path),
+        "jpeg_size":  int(len(jpeg_bytes)),
+        "timestamp":  float(timestamp),
+        "gps":        gps,
+    })
+    _publisher.publish(PIPELINE_TOPIC, notification)
+    print(f"[PUB]  {PIPELINE_TOPIC}  frame={frame_id[:8]}...")
 
 
 def on_frame_expired(frame_id: str, progress: str) -> None:
